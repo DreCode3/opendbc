@@ -41,12 +41,13 @@ class TestHudExt(unittest.TestCase):
     self.hud = HudExt(CP)
     self.packer = CANPacker(DBC)
 
-  def step(self, frame, lat=True, main=True, standstill=False, hands_free=False, hud_control=None, acc_stock=None, published=True):
+  def step(self, frame, lat=True, main=True, standstill=False, hands_free=False, hud_control=None, acc_stock=None, published=True,
+           ipma_stock=None):
     hc = hud_control or hud()
     CC = NS(latActive=lat, hudControl=hc)
     CC_SP = NS(params=[NS(key="send_hands_free_cluster_msg", value=b"1" if hands_free else b"0")] if published else [])
     CS = NS(out=NS(cruiseState=NS(available=main, standstill=standstill)), bp=NS(lane_change_disp_stock=None),
-            acc_tja_status_stock_values=acc_stock or stock("ACCDATA_3"), lkas_status_stock_values=stock("IPMA_Data"))
+            acc_tja_status_stock_values=acc_stock or stock("ACCDATA_3"), lkas_status_stock_values=ipma_stock or stock("IPMA_Data"))
     steer_alert = hc.visualAlert in (VisualAlert.steerRequired, VisualAlert.ldw)
     msgs = self.hud.update(CC, CC_SP, CS, main, steer_alert, hc.visualAlert == VisualAlert.fcw, self.packer, CAN, frame)
     return {m[0]: decode(m) for m in msgs}
@@ -87,6 +88,15 @@ class TestHudExt(unittest.TestCase):
     self.make()
     ipma = self.step(0, lat=False, hud_control=hud(leftLaneVisible=True))[LKAS_UI]
     self.assertEqual(ipma["LaActvStats_D_Dsply"], 0)  # the camera's value, not 11
+
+  def test_cameras_hands_off_level_is_not_repeated_after_lateral_turns_off(self):
+    # the camera counts hands-off while openpilot steers; on lateral off its Level2 must not reach the cluster
+    self.make()
+    cam = stock("IPMA_Data", LaHandsOff_D_Dsply=2, LaActvStats_D_Dsply=30)
+    self.step(0, lat=True, ipma_stock=cam)
+    ipma = self.step(1, lat=False, ipma_stock=cam)[LKAS_UI]
+    self.assertEqual(ipma["LaHandsOff_D_Dsply"], 0)
+    self.assertEqual(ipma["LaActvStats_D_Dsply"], 30)  # the camera's LKA status still is
 
   def test_fcw_sounds_and_camera_tja_text_is_cleared(self):
     self.make()

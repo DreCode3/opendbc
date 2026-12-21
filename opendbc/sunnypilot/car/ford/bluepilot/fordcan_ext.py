@@ -129,6 +129,8 @@ def create_lkas_ui_msg(packer, CAN: CanBus, steer_alert: bool, hud_control, stoc
     "LaHandsOff_D_Dsply": 1 if steer_alert else 0,  # 0=HandsOn, 1=Level1 (w/o chime)
   })
   if not lat_active:
-    # the panda blocks the camera's IPMA_Data: repeat its status so the cluster follows the LKA button
-    values.update({s: stock_values[s] for s in ("LaActvStats_D_Dsply", "LaHandsOff_D_Dsply")})
+    # the panda blocks the camera's IPMA_Data: repeat its status so the cluster follows the LKA button.
+    # Not its hands-off level: the camera times hands-off while openpilot steers (it often reads Level2 then), and
+    # repeating it showed a chiming "keep hands on wheel" right after the driver turned lateral off
+    values["LaActvStats_D_Dsply"] = stock_values["LaActvStats_D_Dsply"]
   return packer.make_can_msg("IPMA_Data", CAN.main, values)
